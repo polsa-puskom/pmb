@@ -1,0 +1,437 @@
+<script setup>
+import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout.vue";
+import { ref, computed } from "vue";
+import { Head, useForm, usePage } from "@inertiajs/vue3";
+import DateInput from "@/Components/DateInput.vue";
+import InputError from "@/Components/InputError.vue";
+import InputLabel from "@/Components/InputLabel.vue";
+import TextInput from "@/Components/TextInput.vue";
+import PrimaryButton from "@/Components/PrimaryButton.vue";
+import SecondaryButton from "@/Components/SecondaryButton.vue";
+import Modal from "@/Components/Modal.vue";
+import FileInput from "@/Components/FileInput.vue";
+import Combobox from "@/Components/Combobox.vue";
+
+import { onMounted } from "vue";
+
+const props = defineProps({
+    payment: Object,
+    user_info: Array,
+    biaya_pendaftaran: Number,
+    is_scholarship: Boolean,
+    prodi_name: String,
+    bank_info: Object
+});
+
+
+
+const dialog = ref(false);
+const dialogType = ref(null); // 0 = add, 1 = edit, 2 = delete
+const dialogItem = ref(null); // id payment for update or delete
+
+const form = useForm({
+    image: null,
+    bank: "",
+    date: "",
+    account_name: "",
+    account_number: "",
+    amount: "",
+    type_payment: "form",
+    code: "",
+});
+
+let type_payment_val = [];
+
+onMounted(() => {
+
+    console.log(props.user_info);
+
+
+    if (props.user_info == 0) {
+        type_payment_val = [{
+            value: 'form',
+            text: 'Pendaftaran',
+        }]
+    } else {
+        props.user_info.forEach(payment => {
+            if (payment['type_payment'] == 'form' && payment['status'] == "approved") {
+                type_payment_val = [{
+                    value: 'registration',
+                    text: 'Registrasi',
+                }];
+            }
+        });
+    }
+
+});
+
+const open = (i = 0, item = null) => {
+    dialogType.value = i;
+    dialog.value = true;
+    if (i !== 0) dialogItem.value = item;
+    if (i == 1) {
+        form.bank = payment.bank;
+        form.account_name = payment.account_name;
+        form.account_number = payment.account_number;
+        form.amount = payment.amount;
+        form.date = payment.date;
+        form.type_payment = payment.type_payment;
+    }
+};
+
+const save = () => {
+    if (dialogType.value == 0) {
+        form.post(route("form.payment.store"), {
+            preserveScroll: true,
+            onSuccess: () => {
+                close();
+                // Force page reload to ensure fresh data
+                window.location.reload();
+            },
+            onError: (errors) => {
+                console.error('Payment submission error:', errors);
+                // Don't close dialog on error so user can fix issues
+            },
+            onFinish: () => {
+                // Reset form only on success, handled in onSuccess
+            }
+        });
+    } else if (dialogType.value == 1) {
+        form.put(route("form.payment.update", dialogItem.value), {
+            preserveScroll: true,
+            onSuccess: () => close(),
+            onError: (errors) => {
+                console.error('Payment update error:', errors);
+            }
+        });
+    } else {
+        form.delete(route("form.payment.destroy", dialogItem.value), {
+            preserveScroll: true,
+            onSuccess: () => close(),
+            onFinish: () => form.reset(),
+        });
+    }
+};
+
+const close = () => {
+    dialog.value = false;
+    dialogType.value = null;
+    dialogItem.value = null;
+    form.image = null;
+    form.reset();
+};
+
+const copyToClipboard = (text) => {
+    navigator.clipboard.writeText(text).then(() => {
+        alert('Nomor rekening berhasil disalin!');
+    }).catch(() => {
+        alert('Gagal menyalin nomor rekening');
+    });
+};
+</script>
+
+<template>
+
+    <Head title="Bukti Pembayaran" />
+
+    <AuthenticatedLayout>
+        <div>
+            <div class="max-w-7xl mx-auto bg-white shadow-md sm:shadow-lg p-4 sm:p-8">
+                <!-- Pesan untuk Mahasiswa Beasiswa -->
+                <div v-if="is_scholarship" class="mb-6 p-6 bg-green-50 border-2 border-green-500 rounded-lg text-center">
+                    <div class="flex justify-center mb-4">
+                        <i class="fas fa-graduation-cap text-5xl text-green-600"></i>
+                    </div>
+                    <h3 class="text-2xl font-bold text-green-800 mb-3">Mahasiswa Beasiswa</h3>
+                    <p class="text-lg text-green-700 mb-2">
+                        Anda adalah mahasiswa beasiswa dan <strong>tidak perlu membayar apapun</strong> untuk biaya pendaftaran.
+                    </p>
+                    <p class="text-sm text-green-600">
+                        Silakan lanjutkan ke tahap berikutnya dengan mengisi dokumen pendaftaran.
+                    </p>
+                </div>
+
+                <!-- Informasi Biaya Pendaftaran -->
+                <div v-if="biaya_pendaftaran > 0" class="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                    <h3 class="text-lg font-semibold text-blue-800 mb-2">Informasi Biaya Pendaftaran</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <p class="text-sm text-blue-600">Program Studi:</p>
+                            <p class="font-semibold text-blue-800">{{ prodi_name }}</p>
+                        </div>
+                        <div>
+                            <p class="text-sm text-blue-600">Biaya Pendaftaran:</p>
+                            <p class="font-bold text-xl text-blue-800">
+                                {{ new Intl.NumberFormat('id-ID', {
+                                    style: 'currency',
+                                    currency: 'IDR'
+                                }).format(biaya_pendaftaran) }}
+                            </p>
+                        </div>
+                    </div>
+                    <div class="mt-4 p-4 bg-white border border-blue-300 rounded-lg">
+                        <h4 class="font-semibold text-blue-800 mb-3">Informasi Rekening Pembayaran</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <p class="text-sm text-gray-600">Bank:</p>
+                                <p class="font-semibold text-gray-800">{{ bank_info?.bank_name || 'Belum diatur' }}</p>
+                            </div>
+                            <div>
+                                <p class="text-sm text-gray-600">Nomor Rekening:</p>
+                                <div class="flex items-center gap-2">
+                                    <p class="font-semibold text-gray-800">{{ bank_info?.account_number || 'Belum diatur' }}</p>
+                                    <button v-if="bank_info?.account_number" 
+                                            @click="copyToClipboard(bank_info.account_number)"
+                                            class="text-blue-600 hover:text-blue-800 text-sm">
+                                        <i class="fas fa-copy"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div>
+                                <p class="text-sm text-gray-600">Atas Nama:</p>
+                                <p class="font-semibold text-gray-800">{{ bank_info?.account_name || 'Belum diatur' }}</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-3 p-3 bg-blue-100 rounded">
+                        <p class="text-sm text-blue-700">
+                            <i class="fas fa-info-circle mr-1"></i>
+                            Silakan lakukan pembayaran sesuai nominal di atas ke rekening yang tertera, kemudian upload bukti pembayaran Anda.
+                        </p>
+                    </div>
+                </div>
+
+                <div
+                    class="flex flex-column sm:flex-grow flex-wrap space-y-4 sm:space-y-0 items-center justify-between pb-4">
+                    <header class="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                        Bukti pembayaran
+                    </header>
+                    <PrimaryButton @click="open()">Upload</PrimaryButton>
+                </div>
+                <div class="relative overflow-x-auto">
+                    <table class="w-full text-sm text-left rtl:text-right text-gray-500 dark:text-gray-400">
+                        <thead class="text-xs text-gray-700 uppercase bg-gray-50 dark:bg-gray-700 dark:text-gray-400">
+                            <tr>
+                                <th scope="col" class="px-6 py-3">Bank</th>
+                                <th scope="col" class="px-6 py-3">
+                                    Pemilik Rekening
+                                </th>
+                                <th scope="col" class="px-6 py-3">
+                                    Nomor Rekening
+                                </th>
+                                <th scope="col" class="px-6 py-3">Jumlah</th>
+                                <th scope="col" class="px-6 py-3">Tanggal</th>
+                                <th scope="col" class="px-6 py-3">Jenis</th>
+                                <th scope="col" class="px-6 py-3">Status</th>
+                                <th scope="col" class="px-6 py-3">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600"
+                                v-for="item in payment" :key="item.id">
+                                <th scope="row"
+                                    class="px-6 py-4 font-medium text-gray-900 whitespace-nowrap dark:text-white">
+                                    {{ item.bank }}
+                                </th>
+
+                                <td class="px-6 py-4 truncate">
+                                    {{ item.account_name }}
+                                </td>
+
+                                <td class="px-6 py-4">
+                                    {{ item.account_number }}
+                                </td>
+                                <td class="px-6 py-4">
+                                    {{
+                                        item.amount == "-"
+                                            ? "-"
+                                            : new Intl.NumberFormat("id-ID", {
+                                                style: "currency",
+                                                currency: "IDR",
+                                            }).format(item.amount)
+                                    }}
+                                </td>
+                                <td class="px-6 py-4 truncate">
+                                    {{ item.date }}
+                                </td>
+                                <td class="px-6 py-4 truncate">
+                                    <span v-if="item.type_payment !== '-'">
+                                        {{
+                                            item.type_payment == "form"
+                                                ? "Formulir"
+                                                : "Pendaftaran"
+                                        }}
+                                    </span>
+                                    <span v-else>-</span>
+                                </td>
+                                <td class="px-6 py-4">
+                                    <div class="flex items-center justify-center">
+                                        <i v-if="item.status !== '-'" class="fas fa-circle" :class="{
+                                            'text-green-500':
+                                                item.status == 'approved',
+                                            'text-yellow-500':
+                                                item.status == 'pending',
+                                            'text-red-500':
+                                                item.status == 'rejected',
+                                        }">
+                                        </i>
+                                        <span v-else>-</span>
+                                    </div>
+                                </td>
+                                <td class="px-6 py-4" v-if="item.bank !== '-'">
+                                    <button v-if="item.status == 'pending'" @click="open(2, item.id)"
+                                        class="text-red-600 hover:text-red-900">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                    <button v-else @click="open(4, item)" class="text-blue-600 hover:text-blue-900">
+                                        <i class="fa-solid fa-eye"></i>
+                                    </button>
+                                </td>
+                                <td class="px-6 py-4 flex gap-2" v-else>-</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div v-if="payment.length === 0" class="flex items-center justify-center p-4">
+                        <p class="text-gray-500 dark:text-gray-400 text-xs md:text-base">
+                            Kamu belum mengupload bukti pembayaran
+                        </p>
+                    </div>
+                </div>
+                <Modal :show="dialog" @close="close">
+                    <div class="p-6">
+                        <h2 class="text-lg font-medium text-gray-900 dark:text-gray-100">
+                            {{
+                                dialogType == 0
+                                    ? "Upload"
+                                    : dialogType == 1
+                                        ? "Edit"
+                                        : dialogType == 2
+                                            ? "Hapus"
+                                            : "Detail"
+                            }}
+                            bukti pembayaran
+                        </h2>
+                        <div class="py-2">
+                            <p class="text-gray-500">
+                                {{
+                                    dialogType == 0
+                                        ? "Silahkan upload bukti pembayaran dibawah ini."
+                                        : dialogType == 1
+                                            ? "Silahkan edit bukti pembayaran dibawah ini."
+                                            : dialogType == 2
+                                                ? "Apakah anda yakin ingin menghapus bukti pembayaran ini?"
+                                                : "Berikut adalah detail bukti pembayaran."
+                                }}
+                            </p>
+                        </div>
+
+                        <div class="mt-6 space-y-6">
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-4"
+                                v-if="dialogType !== 2 && dialogType !== 4">
+                                <div class="col-span-1 md:col-span-2">
+                                    <InputLabel for="bank" value="Nama Bank/E-Wallet" />
+
+                                    <TextInput id="bank" class="mt-1 block w-full" v-model="form.bank" />
+                                    <InputError class="mt-2" :message="form.errors.bank" />
+                                </div>
+
+                                <div class="col-span-1 md:col-span-2">
+                                    <InputLabel for="account_number" value="Nomor rekening/No. Akun E-Wallet" />
+
+                                    <TextInput id="account_number" class="mt-1 block w-full"
+                                        v-model="form.account_number" />
+                                    <InputError class="mt-2" :message="form.errors.account_number" />
+                                </div>
+
+                                <div class="col-span-2 md:col-span-4">
+                                    <InputLabel for="account_name" value="Nama pemilik rekening/E-Wallet" />
+
+                                    <TextInput id="account_name" class="mt-1 block w-full"
+                                        v-model="form.account_name" />
+                                    <InputError class="mt-2" :message="form.errors.account_name" />
+                                </div>
+
+                                <div class="col-span-1 md:col-span-2">
+                                    <InputLabel for="date" value="Tanggal pembayaran" />
+
+                                    <DateInput id="date" ref="date" v-model="form.date" class="mt-1 block w-full"
+                                        placeholder="Tanggal pembayaran" />
+                                    <InputError class="mt-2" :message="form.errors.date" />
+                                </div>
+                                <div class="col-span-1 md:col-span-2">
+                                    <InputLabel for="amount" value="Nominal pembayaran" class="overflow-x-hidden" />
+
+                                    <TextInput id="amount"
+                                        class="mt-1 block w-full [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                        type="number" v-model="form.amount" />
+                                    <InputError class="mt-2" :message="form.errors.amount" />
+                                </div>
+                                <div class="col-span-1 md:col-span-2">
+                                    <InputLabel for="code" value="Kode pembayaran" />
+
+                                    <TextInput id="code" class="mt-1 block w-full" v-model="form.code" />
+                                    <InputError class="mt-2" :message="form.errors.code" />
+                                </div>
+                                <div class="col-span-1 md:col-span-2">
+                                    <InputLabel for="type_payment" value="Jenis pembayaran" />
+
+                                    <Combobox id="type_payment" class="mt-1 block w-full" v-model="form.type_payment"
+                                        placeholder="Pilih Jenis Pembayaran" :option-value="type_payment_val" />
+
+                                    <InputError class="mt-2" :message="form.errors.type_payment" />
+                                </div>
+                                <div class="col-span-2 md:col-span-4">
+                                    <InputLabel for="image" value="Bukti pembayaran" />
+                                    <FileInput id="image"
+                                        class="my-2 p-1 block w-full text-gray-900 border  border-gray-300 rounded-lg cursor-pointer bg-gray-50 dark:text-gray-400 focus:outline-none dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400"
+                                        v-model="form.image" accept="image/*" />
+
+                                    <InputError class="mt-2" :message="form.errors.image" />
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1" v-else-if="dialogType !== 2">
+                                <div class="flex items-center justify-center">
+                                    <img :src="dialogItem.image" alt="" class="max-h-60" />
+                                </div>
+                                <div class="grid grid-cols-2 gap-4">
+                                    <p class="text-gray-500">
+                                        <span class="font-semibold">Status:</span>
+                                        {{
+                                            dialogItem.status == "approved"
+                                                ? "Disetujui"
+                                                : dialogItem.status == "pending"
+                                                    ? "Menunggu"
+                                                    : "Ditolak"
+                                        }}
+                                    </p>
+                                    <p class="text-gray-500">
+                                        <span class="font-semibold">Kode:</span>
+                                        {{ dialogItem.code }}
+                                    </p>
+                                    <p class="text-gray-500" v-if="dialogItem.note">
+                                        <span class="font-semibold">Catatan:</span>
+                                        {{ dialogItem.note }}
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="flex justify-end gap-4">
+                                <SecondaryButton @click="close" class="ml-2">
+                                    close
+                                </SecondaryButton>
+                                <PrimaryButton v-if="dialogType !== 4" @click="save()">{{
+                                    dialogType == 0
+                                        ? "create"
+                                        : dialogType == 1
+                                            ? "update"
+                                            : "delete"
+                                }}</PrimaryButton>
+                            </div>
+                        </div>
+                    </div>
+                </Modal>
+            </div>
+        </div>
+    </AuthenticatedLayout>
+</template>
